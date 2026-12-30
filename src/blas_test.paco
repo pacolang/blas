@@ -1,0 +1,54 @@
+use blas;
+use github.com/pacolang/math;
+use stdlib::test;
+
+fn counting<const R: int, const C: int>(start: i64) -> math::Matrix<float, R, C> {
+    let mut m = math::Matrix<float, R, C>::zeros();
+    for r in 0..m.rows() {
+        for c in 0..m.cols() {
+            m.set(r, c, (start + r * m.cols() + c) as float);
+        }
+    }
+    m
+}
+
+#[test]
+fn dgemm_multiplies_row_major_slices() {
+    let mut a: []float = slice_of_zeros<float>(4);
+    let mut b: []float = slice_of_zeros<float>(4);
+    for i in 0..4 {
+        a[i] = (i + 1) as float;
+        b[i] = (i + 5) as float;
+    }
+    let mut c: []float = slice_of_zeros<float>(4);
+    blas::dgemm(&a, &b, &mut c, 2, 2, 2);
+    test::assert_eq(c[0], 19.0, "row 0, column 0");
+    test::assert_eq(c[1], 22.0, "row 0, column 1");
+    test::assert_eq(c[2], 43.0, "row 1, column 0");
+    test::assert_eq(c[3], 50.0, "row 1, column 1");
+}
+
+#[test]
+fn an_empty_inner_dimension_gives_zeros() {
+    let nothing: []float = slice_of_zeros<float>(0);
+    let mut c: []float = slice_of_zeros<float>(2);
+    c[0] = 7.0;
+    blas::dgemm(&nothing, &nothing, &mut c, 1, 2, 0);
+    test::assert_eq(c[0], 0.0, "a sum of nothing");
+}
+
+#[test]
+fn matmul_agrees_with_math() {
+    let a = counting<2, 3>(1);
+    let b = counting<3, 2>(7);
+    match (blas::matmul(&a, &b), a.mul(&b)) {
+        (Ok(fast), Ok(slow)) => {
+            for r in 0..2 {
+                for c in 0..2 {
+                    test::assert_eq(fast.get(r, c), slow.get(r, c), "the same product");
+                }
+            }
+        }
+        _ => panic("the shapes agree"),
+    }
+}
