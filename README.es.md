@@ -22,10 +22,6 @@
 
 **Leer en:** [English](README.md) · [Português](README.pt-BR.md) · **Español**
 
-> **Estado:** placeholder. Este repositorio está reservado para los
-> bindings de BLAS, pero todavía no los contiene — ve
-> [Sobre el Proyecto](#sobre-el-proyecto).
-
 ## Índice
 
 <ol>
@@ -45,95 +41,70 @@
 
 ## Sobre el Proyecto
 
-Este repositorio es el destino planeado para los bindings oficiales de
-BLAS de Paco — un acelerador opcional que permite que el `Matrix::matmul`
-de [`pacolang/math`](https://github.com/pacolang/math) llame al
-`libblas` del sistema en lugar de su propia implementación
-predeterminada, usando el `ShapeError` de
-[`pacolang/tensor`](https://github.com/pacolang/tensor) como tipo de
-error. **Todavía no han sido extraídos**. Por ahora, este repositorio
-contiene solo este README y el archivo `LICENSE`; no hay código aquí
-para instalar ni usar.
+`blas::matmul` multiplica dos valores
+[`math::Matrix`](https://github.com/pacolang/math) con la `libblas` del
+sistema, con la dimensión interna comprobada por el tipo, y `blas::dgemm`
+multiplica slices de `float` ordenados por filas. Una forma que solo se
+conoce en ejecución y no coincide es un `ShapeError` de
+[`pacolang/tensor`](https://github.com/pacolang/tensor).
 
-`stdlib::blas` (que define este binding hoy) todavía vive en
-[`pacolang/paco`](https://github.com/pacolang/paco). Moverlo a este
-repositorio está planeado, pero aún no se ha hecho. Ser opcional y
-enlazado dinámicamente es exactamente por lo que este binding no
-pertenece al `stdlib` ni a `pacolang/math` en sí — importarlo es lo
-único que debería introducir enlazado dinámico en un binario de Paco
-que, de otro modo, sería estático. El razonamiento detrás de separar
-bibliotecas oficiales como esta del `stdlib` hacia sus propios
-repositorios está registrado en la
-[RFC 0030](https://github.com/pacolang/rfcs/blob/main/text/0030-repository-organization-and-stdlib-scope.md),
-en [`pacolang/rfcs`](https://github.com/pacolang/rfcs).
+Es una biblioteca aparte porque usa enlazado dinámico: un binario de Paco
+es estático, salvo que el programa importe algo como ella. La regla está en la
+[RFC 0015](https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md).
 
 ## Primeros Pasos
 
 ### Requisitos Previos
 
-Un toolchain `paco` funcional — consulta
-[`pacolang/paco`](https://github.com/pacolang/paco) — y, cuando ocurra la
-extracción, una instalación de BLAS en el sistema (por ejemplo OpenBLAS
-o el BLAS de referencia) que provea `libblas` para que este paquete se
-enlace contra ella.
+- Un toolchain `paco`, de [`pacolang/paco`](https://github.com/pacolang/paco).
+- Un BLAS con la interfaz C (`cblas_dgemm`) instalado como `libblas`: en
+  Debian y Ubuntu, `apt install libblas-dev`.
 
 ### Instalación
 
-Una vez que estos bindings hayan sido extraídos aquí y se marque una
-versión con tag, serán instalables de la misma forma que cualquier
-dependencia de Paco:
-
 ```sh
+paco get github.com/pacolang/tensor@<version>
+paco get github.com/pacolang/math@<version>
 paco get github.com/pacolang/blas@<version>
 ```
 
-**Esto todavía no funciona.** No se ha publicado ninguna versión de esta
-biblioteca; el comando anterior documenta el flujo de trabajo previsto
-para cuando ocurra la extracción, no algo que puedas ejecutar hoy.
+La biblioteca llama a C, así que `paco.mod` tiene que permitirlo:
+
+```toml
+ffi = ["github.com/pacolang/blas"]
+```
 
 ## Uso
 
-Todavía no hay código para usar. Cuando los bindings lleguen aquí,
-activar el `Matrix::matmul` de [`pacolang/math`](https://github.com/pacolang/math)
-para usar el `libblas` del sistema se verá así:
-
 ```paco
-use blas
-```
+use github.com/pacolang/blas;
+use github.com/pacolang/math;
 
-Hasta entonces, este binding solo está disponible donde vive hoy, en
-`stdlib::blas` de `pacolang/paco`, y ningún programa construido solo con
-`pacolang/paco` se enlaza dinámicamente por su causa.
+fn main() {
+    let mut a = math::Matrix<float, 1, 2>::zeros();
+    a.set(0, 0, 3.0);
+    a.set(0, 1, 4.0);
+    match blas::matmul(&a, &a.transpose()) {
+        Ok(product) => print(product.get(0, 0)),
+        Err(e) => print(e.found),
+    }
+}
+```
 
 ## Hoja de Ruta
 
-- [ ] Extraer el binding de `libblas` de `stdlib::blas` de
-      `pacolang/paco` hacia este repositorio, según la
-      [RFC 0030](https://github.com/pacolang/rfcs/blob/main/text/0030-repository-organization-and-stdlib-scope.md),
-      después de que el `Matrix::matmul` de
-      [`pacolang/math`](https://github.com/pacolang/math) tenga un
-      punto de extensión estable para acelerar.
-- [ ] Declarar un rango de versiones compatibles del compilador `paco` en
-      `paco.mod`.
-- [ ] Marcar la primera versión real con tag.
-
-Consulta los [issues](https://github.com/pacolang/blas/issues) y
-[milestones](https://github.com/pacolang/blas/milestones) de este
-repositorio para el seguimiento del día a día.
+- Solo `float` (`f64`) tiene binding. Falta el de `f32` (`cblas_sgemm`).
+- Las llamadas corren en la task que las hace. Pon un producto grande en un
+  `spawn_blocking` para dejar el thread a otras tasks.
 
 ## Contribuir
 
-Este repositorio todavía no tiene código extraído, así que no hay una
-API contra la cual enviar pull requests. Cualquier pregunta de diseño —
-cómo debería exponerse el binding, cómo debería secuenciarse la
-extracción — pertenece primero a una RFC en
-[`pacolang/rfcs`](https://github.com/pacolang/rfcs).
-
-Cuando el código llegue aquí, se aplica el flujo habitual:
-
 1. Haz un fork del repositorio.
-2. Crea tu rama de funcionalidad (`git checkout -b feat/my-feature`).
-3. Haz commit de tus cambios y abre un pull request.
+2. Crea tu rama (`git checkout -b feature/<issue>`).
+3. Ejecuta `paco test` antes de abrir un pull request.
+
+Un cambio de diseño empieza como una RFC en
+[`pacolang/rfcs`](https://github.com/pacolang/rfcs).
 
 ## Licencia
 
